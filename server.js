@@ -8,6 +8,7 @@ const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
 const createAdmin = require('./admin');
 const createSocial = require('./social');
+const createGhosts = require('./ghosts');
 const crypto = require('node:crypto');
 const { readSettings } = createAdmin;
 
@@ -229,6 +230,7 @@ app.put('/api/save', requireAuth, gate, asyncRoute(async (req, res) => {
   return res.status(409).json({ error: 'Conflict', conflict: true, data: now.data, rev: Number(now.rev), byAdmin: now.by_admin });
 }));
 app.use('/api/social', rateLimit({ windowMs: 60 * 1000, limit: 240, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Slow down.' } }), createSocial({ pool, requireAuth, gate }));
+app.use('/api/ghosts', rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Slow down.' } }), createGhosts({ pool, requireAuth, gate }));
 app.use('/api/admin/social', adminLimit, createSocial.admin({ pool, requireAuth }));
 app.use('/api/admin', adminLimit, createAdmin({ pool, requireAuth }));
 app.use((err, _req, res, _next) => {
