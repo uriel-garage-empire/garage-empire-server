@@ -1,13 +1,15 @@
-/* Garage Empire race extras v1 (Nov 28, 2026)
-   1) Named rivals: each scouted rival gets a name, a line and a win/loss record against you. Names are cosmetic only.
-   2) Friend ghosts: your friends' best times, raced as a ghost. Ghost races pay no prize and cause no wear: the game state
+/* Garage Empire race extras v2 (Nov 28, 2026)
+   1) Named rivals: each scouted rival gets a plain name and a win/loss record against you. Names are cosmetic only.
+   2) Race types: official (normal prize, no risk), street (2x prize, police can bust the race) and high stakes
+      (3.5x prize, higher police risk). A bust means no prize, no win and a fine. The car still takes normal wear.
+   3) Friend ghosts: your friends' best times, raced as a ghost. Ghost races pay no prize and cause no wear: the game state
       is put back exactly as it was before the race. Normal race logic, prizes and the economy are not changed.
    Loads after race-scene.js. */
 (function () {
   'use strict';
   var W = window;
   var RX = (W.RX = W.RX || {});
-  var VS_KEY = 'ge-race-vs', SENT_KEY = 'ge-ghost-sent';
+  var VS_KEY = 'ge-race-vs', SENT_KEY = 'ge-ghost-sent', TYPE_KEY = 'ge-race-type';
 
   function isAr() { try { return S.lang === 'ar'; } catch (e) { return false; } }
   function T(en, ar) { return isAr() ? ar : en; }
@@ -15,40 +17,17 @@
   function jget(k) { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } }
   function jset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   function carName(cid) { try { return CARS[cid][0] + ' ' + CARS[cid][1]; } catch (e) { return '#' + cid; } }
+  function money(n) { try { return fmt(n); } catch (e) { return String(n); } }
 
-  /* ---------- named rivals ---------- */
-  // [name en, name ar, before en, before ar, you lost en, you lost ar, you won en, you won ar]
+  /* ---------- named rivals (plain names) ---------- */
+  // [name en, name ar], 3 per tier
   var P = [
-    [ // tier 0 street
-      ['Hamada', 'حمادة', 'Slow down, this is my street.', 'هدّي يا بطل، الشارع ده بتاعي.', 'Told you. My street.', 'مش قلتلك؟ الشارع بتاعي.', 'Okay okay, lucky start.', 'ماشي ماشي، بداية محظوظة.'],
-      ['Sayed Mekanekey', 'سيد الميكانيكي', 'I tuned this one with my own hands.', 'العربية دي ظبطتها بإيدي.', 'Hands beat money.', 'الإيد بتغلب الفلوس.', 'Next time I tune it harder.', 'المرة الجاية هظبطها أكتر.'],
-      ['Nour', 'نور', 'Do not blink at the lights.', 'متغمّضش عينك عند الإشارة.', 'You blinked.', 'غمّضت.', 'Nice launch. Rematch?', 'انطلاقة حلوة. ريماتش؟']
-    ],
-    [ // tier 1 city
-      ['Karim', 'كريم', 'Cairo ring road champion. Ask anyone.', 'بطل الدائري. اسأل أي حد.', 'Ring road rules.', 'الدائري ليا.', 'Fine. You earned that one.', 'تمام. تستاهلها.'],
-      ['Mariam', 'مريم', 'I do not lose twice.', 'أنا مبخسرش مرتين.', 'Not twice. Never.', 'مرتين لأ. أبدًا.', 'First time. Last time.', 'أول مرة. وآخر مرة.'],
-      ['Tamer', 'تامر', 'Green light, then silence.', 'نور أخضر، وبعدها سكات.', 'Silence. Told you.', 'سكات. قلتلك.', 'Loud win. I respect it.', 'فوز بصوت عالي. محترمه.']
-    ],
-    [ // tier 2 pro
-      ['Omar', 'عمر', 'Shifts are my religion.', 'تبديل الغيارات دينّي.', 'Perfect shifts, every time.', 'تبديلات مظبوطة كل مرة.', 'Your shifts were cleaner today.', 'تبديلاتك كانت أنضف النهارده.'],
-      ['Salma', 'سلمى', 'You are good. I am better.', 'انت كويس. وأنا أحسن.', 'Better, like I said.', 'أحسن، زي ما قلت.', 'Hm. Better today, maybe.', 'همم. إنت أحسن النهارده يمكن.'],
-      ['Walid', 'وليد', 'Track day regular. Try to keep up.', 'زبون الحلبة. حاول تلحقني.', 'Keep practicing.', 'كمّل تمرين.', 'You kept up. Barely.', 'لحقتني. بالعافية.']
-    ],
-    [ // tier 3 elite
-      ['Youssef', 'يوسف', 'Money buys speed. Skill buys wins.', 'الفلوس بتشتري سرعة. المهارة بتكسب.', 'Skill. Always.', 'المهارة. دايمًا.', 'Skill and money. You have both.', 'مهارة وفلوس. معاك الاتنين.'],
-      ['Dina', 'دينا', 'I race for fun. I win for fun too.', 'بسابق للمتعة. وبكسب للمتعة.', 'Fun. Again.', 'متعة. تاني.', 'That was fun, actually.', 'دي كانت ممتعة بجد.'],
-      ['Hassan', 'حسن', 'Ready to lose to a legend?', 'جاهز تخسر قدام أسطورة؟', 'Legend status confirmed.', 'اتأكدت إني أسطورة.', 'A legend falls today.', 'أسطورة بتقع النهارده.']
-    ],
-    [ // tier 4 legend
-      ['The Pharaoh', 'الفرعون', 'Kneel at the start line.', 'اركع عند خط البداية.', 'As written.', 'زي المكتوب.', 'The crown moves. For now.', 'التاج اتحرك. لحد دلوقتي.'],
-      ['Layla', 'ليلى', 'Quiet engine. Loud result.', 'موتور هادي. نتيجة عالية.', 'Loud result.', 'نتيجة عالية.', 'You made it loud.', 'انت اللي عملتها عالية.'],
-      ['Farouk', 'فاروق', 'Forty years racing. Zero shortcuts.', 'أربعين سنة سباق. من غير اختصارات.', 'No shortcuts.', 'من غير اختصارات.', 'Forty years, and you beat me.', 'أربعين سنة، وانت غلبتني.']
-    ],
-    [ // tier 5 empire
-      ['The Emperor', 'الإمبراطور', 'Empires are built on finish lines.', 'الإمبراطوريات بتتبني على خطوط النهاية.', 'The empire stands.', 'الإمبراطورية واقفة.', 'A new name for the history books.', 'اسم جديد لكتب التاريخ.'],
-      ['Nefertari', 'نفرتاري', 'I have never been passed.', 'عمري ما اتعدّيت.', 'Still never.', 'لسه عمري ما اتعدّيت.', 'First time anyone passed me.', 'أول واحد يعديني.'],
-      ['Black Mamba', 'الأسود', 'One bite is all it takes.', 'لدغة واحدة وخلاص.', 'One bite.', 'لدغة واحدة.', 'You dodged the bite.', 'اتفادّيت اللدغة.']
-    ]
+    [['Hamada', 'حمادة'], ['Karim', 'كريم'], ['Nour', 'نور']],
+    [['Tamer', 'تامر'], ['Mariam', 'مريم'], ['Hossam', 'حسام']],
+    [['Omar', 'عمر'], ['Salma', 'سلمى'], ['Walid', 'وليد']],
+    [['Youssef', 'يوسف'], ['Dina', 'دينا'], ['Hassan', 'حسن']],
+    [['Ahmed', 'أحمد'], ['Layla', 'ليلى'], ['Farouk', 'فاروق']],
+    [['Mostafa', 'مصطفى'], ['Sara', 'سارة'], ['Khaled', 'خالد']]
   ];
   var persona = null, personaFor = null;
   function pickPersona() {
@@ -68,6 +47,61 @@
     var v = jget(VS_KEY)[vsKey(p)];
     if (!v) return T('First race against them', 'أول سباق ليك قدامه');
     return T('Your record vs ' + p[0], 'سجلك قدام ' + p[1]) + ': ' + v[0] + '-' + v[1];
+  }
+
+  /* ---------- race types ---------- */
+  var TYPES = {
+    official: { mult: 1, risk: 0, fine: 0, en: 'Official', ar: 'رسمي', descEn: 'Normal prize, no risk', descAr: 'جايزة عادية، من غير مخاطرة' },
+    street: { mult: 2, risk: 0.20, fine: 0.5, en: 'Street', ar: 'شارع', descEn: '2x prize · police risk 20%', descAr: 'جايزة ×٢ · خطر الشرطة ٢٠٪' },
+    stakes: { mult: 3.5, risk: 0.35, fine: 0.75, en: 'High stakes', ar: 'رهان عالي', descEn: '3.5x prize · police risk 35%', descAr: 'جايزة ×٣.٥ · خطر الشرطة ٣٥٪' }
+  };
+  var TYPE_ORDER = ['official', 'street', 'stakes'];
+  function curType() {
+    var k = null;
+    try { k = localStorage.getItem(TYPE_KEY); } catch (e) { }
+    return TYPES[k] ? k : 'official';
+  }
+  RX.setType = function (k) {
+    if (!TYPES[k] || isRacing()) return;
+    try { localStorage.setItem(TYPE_KEY, k); } catch (e) { }
+    try { render(); } catch (e) { }
+  };
+  RX.police = null; // null: no roll yet, false: clean, true: bust at the end
+  function rollPolice() {
+    RX.police = null;
+    try {
+      if (RX.ghost) return;
+      var tp = TYPES[curType()];
+      if (tp.risk > 0) RX.police = Math.random() < tp.risk;
+    } catch (e) { RX.police = null; }
+  }
+  function typeRowHtml() {
+    var k0 = curType(), racing = isRacing();
+    var h = '<div class="rxTypes">' + TYPE_ORDER.map(function (k) {
+      var tp = TYPES[k], on = k === k0;
+      return '<button type="button" class="rxType' + (on ? ' on' : '') + '" data-t="' + k + '"' + (racing ? ' disabled' : '') + '>' +
+        '<b>' + esc(isAr() ? tp.ar : tp.en) + '</b><span>' + esc(isAr() ? tp.descAr : tp.descEn) + '</span></button>';
+    }).join('') + '</div>';
+    var tp0 = TYPES[k0], pr = 0;
+    try { if (R && !RX.ghost) pr = Math.round(prizeOf() * tp0.mult); } catch (e) { }
+    if (pr > 0) {
+      h += '<div class="mut" style="margin:2px 0 6px">' + esc(T('Prize for this type', 'جايزة النوع ده') + ': ' + money(pr)) +
+        (tp0.risk > 0 ? ' · 🚨 ' + esc(T('if the police bust the race: no prize, no win, fine ' + money(Math.round(pr * tp0.fine)), 'لو الشرطة مسكت السباق: مفيش جايزة ولا فوز، وغرامة ' + money(Math.round(pr * tp0.fine)))) : '') + '</div>';
+    }
+    return h;
+  }
+  function wireTypes() {
+    var bs = document.querySelectorAll('.rxType');
+    for (var i = 0; i < bs.length; i++) bs[i].onclick = function () { RX.setType(this.getAttribute('data-t')); };
+  }
+  function sirenBanner() {
+    if (!RX.police || document.getElementById('rxSiren')) return;
+    var card = document.getElementById('res');
+    if (!card) return;
+    var d = document.createElement('div');
+    d.id = 'rxSiren'; d.className = 'rxSiren';
+    d.textContent = '🚨 ' + T('Police sirens in the distance...', 'صوت شرطة بيقرب...');
+    card.parentNode.insertBefore(d, card);
   }
 
   /* ---------- friend ghosts ---------- */
@@ -177,7 +211,14 @@
       '.rxRow>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}.rxRow>span:nth-child(2){font:600 12px ui-monospace,Menlo,monospace;color:#19e3ff}' +
       '.rxBtn{background:#151a2e;color:#e8ecff;border:1px solid #2a3050;border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer}' +
       '.rxBtn.go{background:linear-gradient(135deg,#ff5a1f,#ff2d95);border:0;color:#fff;font-weight:700}.rxBtn[disabled]{opacity:.4}' +
-      '.rxTaunt{margin:4px 0;font-style:italic}.rxVs{margin-top:6px;padding:6px 8px;border-radius:8px;background:#ffffff0d}';
+      '.rxTaunt{margin:4px 0;font-style:italic}.rxVs{margin-top:6px;padding:6px 8px;border-radius:8px;background:#ffffff0d}' +
+      '.rxTypes{display:flex;gap:6px;margin:8px 0 2px}' +
+      '.rxType{flex:1;background:#151a2e;color:#e8ecff;border:1px solid #2a3050;border-radius:10px;padding:7px 4px;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:2px;align-items:center}' +
+      '.rxType span{font-size:10px;color:#9aa3c7}.rxType.on{border-color:#19e3ff;background:#19e3ff1a;box-shadow:0 0 0 1px #19e3ff55}' +
+      '.rxType[disabled]{opacity:.4}' +
+      '.rxSiren{margin:8px 0;padding:8px 10px;border-radius:8px;background:#ff2d5522;border:1px solid #ff2d55;color:#ff8fa5;font-weight:700;animation:rxFlash 1s infinite}' +
+      '@keyframes rxFlash{50%{opacity:.55}}' +
+      '.rxBust{margin-top:6px;padding:8px 10px;border-radius:8px;background:#ff2d5522;border:1px solid #ff2d55;color:#ff8fa5}';
     document.head.append(el);
   }
 
@@ -192,11 +233,14 @@
           if (typeof html === 'string' && html.indexOf('rxCard') === -1) {
             var ghost = RX.ghost;
             var p = pickPersona();
+            // race type selector under the tier header
+            var hi = html.indexOf('</div>', html.indexOf('<div class="card">'));
+            if (hi >= 0) html = html.slice(0, hi + 6) + typeRowHtml() + html.slice(hi + 6);
             if (ghost) {
               html = html.replace(/<b>(Rival|المنافس): /, '<b>$1: 👻 ' + esc(ghost.user) + ' · ');
             } else if (p) {
               html = html.replace(/<b>(Rival|المنافس): /, '<b>$1: ' + esc(pName(p)) + ' · ');
-              var line = '<div class="mut rxTaunt">"' + esc(isAr() ? p[3] : p[2]) + '" · ' + esc(recLine(p)) + '</div>';
+              var line = '<div class="mut" style="margin:4px 0">' + esc(recLine(p)) + '</div>';
               var i = html.indexOf('<div class="tree"');
               if (i >= 0) html = html.slice(0, i) + line + html.slice(i);
             }
@@ -207,26 +251,78 @@
       };
       nv.__rs = 1; nv.__rx = 1; vRace = nv;
     }
+    if (typeof race === 'function' && !race.__rx) {
+      var orace = race;
+      var nrace = function () {
+        rollPolice();
+        var out = orace.apply(this, arguments);
+        try { if (!isRacing()) RX.police = null; } catch (e) { }
+        return out;
+      };
+      nrace.__rx = 1; race = nrace;
+    }
+    if (typeof launch === 'function' && !launch.__rx) {
+      var olaunch = launch;
+      var nlaunch = function () {
+        var out = olaunch.apply(this, arguments);
+        try {
+          if (RX.police && launched) setTimeout(function () { try { if (isRacing()) sirenBanner(); } catch (e) { } }, 1400);
+        } catch (e) { }
+        return out;
+      };
+      nlaunch.__rx = 1; launch = nlaunch;
+    }
     if (typeof resolve === 'function' && resolve.__rs && !resolve.__rx) {
       var oresolve = resolve;
       var nresolve = function (token, o) {
         var was = false; try { was = resolved; } catch (e) { }
-        var p = null, g = RX.ghost, cid = -1;
-        try { p = g ? null : pickPersona(); cid = o ? o.cid : -1; } catch (e) { }
+        var p = null, g = RX.ghost, cid = -1, usdBefore = 0, winsBefore = 0, tp = TYPES[curType()], isGhost = !!g;
+        try { p = g ? null : pickPersona(); cid = o ? o.cid : -1; usdBefore = S.usd; winsBefore = S.wins; } catch (e) { }
         var out = oresolve.apply(this, arguments);
         try {
           if (!was && resolved) {
             if (g) { endGhost(); }
             else {
               var pT = pTotal, ok = pT !== null && pT > 0;
-              if (ok && cid >= 0) postRun(cid, pT, lastReact);
-              if (p && pT !== -1 && pT !== null) {
-                var won = pT > 0 && pT < rTotal;
-                var db = jget(VS_KEY), v = db[vsKey(p)] || [0, 0];
-                if (won) v[0]++; else v[1]++;
-                db[vsKey(p)] = v; jset(VS_KEY, db);
-                var el = document.getElementById('res');
-                if (el) el.insertAdjacentHTML('beforeend', '<div class="rxVs"><b>' + esc(pName(p)) + ':</b> "' + esc(won ? (isAr() ? p[7] : p[6]) : (isAr() ? p[5] : p[4])) + '"<br><span class="mut">' + esc(T('Your record vs ' + p[0], 'سجلك قدام ' + p[1]) + ': ' + v[0] + '-' + v[1]) + '</span></div>');
+              var busted = RX.police === true && pT !== -1 && !isGhost;
+              RX.police = null;
+              if (busted) {
+                // police bust: no prize, no win, fine. Wear already applied stands.
+                var won0 = S.wins > winsBefore;
+                var adj = Math.round(prizeOf() * tp.mult);
+                var fine = Math.round(adj * tp.fine);
+                S.usd = Math.max(0, usdBefore - fine);
+                S.wins = winsBefore;
+                var slip = document.querySelector('.rsSlip');
+                var slipHtml = slip ? slip.outerHTML : '';
+                render();
+                var bout = document.getElementById('res');
+                if (bout) {
+                  bout.style.color = 'var(--bad)';
+                  bout.innerHTML = '🚨 ' + esc(T('Police busted the race!', 'الشرطة مسكت السباق!')) +
+                    '<div class="rxBust">' + esc(T('No prize, no win counted. Fine: ' + money(fine) + (won0 ? '. The win was wiped too.' : '.'), 'مفيش جايزة ولا فوز اتحسب. غرامة: ' + money(fine) + '.')) + '</div>' +
+                    '<div class="mut" style="margin-top:4px">' + esc(T('Your car still took normal race wear.', 'عربيتك لسه اتأثرت بتآكل السباق العادي.')) + '</div>' + slipHtml;
+                }
+              } else {
+                if (ok && cid >= 0) postRun(cid, pT, lastReact);
+                if (ok && tp.mult > 1) {
+                  var gained = S.usd - usdBefore;
+                  if (gained > 0) {
+                    var extra = Math.round(gained * (tp.mult - 1));
+                    S.usd += extra;
+                    render();
+                    var eout = document.getElementById('res');
+                    if (eout) eout.insertAdjacentHTML('beforeend', '<div class="rxVs"><b>' + esc(isAr() ? tp.ar : tp.en) + ':</b> ' + esc(T('street bonus x' + tp.mult + ': +' + money(extra), 'مكافأة ' + tp.ar + ' ×' + tp.mult + ': +' + money(extra))) + '</div>');
+                  }
+                }
+                if (p && pT !== -1 && pT !== null) {
+                  var won = pT > 0 && pT < rTotal;
+                  var db = jget(VS_KEY), v = db[vsKey(p)] || [0, 0];
+                  if (won) v[0]++; else v[1]++;
+                  db[vsKey(p)] = v; jset(VS_KEY, db);
+                  var el = document.getElementById('res');
+                  if (el) el.insertAdjacentHTML('beforeend', '<div class="rxVs"><span class="mut">' + esc(T('Your record vs ' + p[0], 'سجلك قدام ' + p[1]) + ': ' + v[0] + '-' + v[1]) + '</span></div>');
+                }
               }
             }
           }
@@ -239,14 +335,14 @@
       var orender = render;
       var nrender = function () {
         var out = orender.apply(this, arguments);
-        try { if (S.tab === 'race') wireCard(); } catch (e) { }
+        try { if (S.tab === 'race') { wireCard(); wireTypes(); } } catch (e) { }
         return out;
       };
       nrender.__rs = 1; nrender.__rx = 1; render = nrender;
     }
     if (typeof applyState === 'function' && applyState.__rs && !applyState.__rx) {
       var oapply = applyState;
-      var napply = function () { RX.snap = null; RX.ghost = null; RX.ghosts = null; RX.autoLoaded = false; persona = null; return oapply.apply(this, arguments); };
+      var napply = function () { RX.snap = null; RX.ghost = null; RX.ghosts = null; RX.autoLoaded = false; RX.police = null; persona = null; return oapply.apply(this, arguments); };
       napply.__rs = 1; napply.__rx = 1; applyState = napply;
     }
   }
