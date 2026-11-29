@@ -31,7 +31,13 @@
         if (ks.length > 40 || !ks.every(k => /^[a-z0-9]{2,12}$/.test(k) && Number.isInteger(c.pp[k]) && c.pp[k] >= 0 && c.pp[k] <= 100)) return null;
         pp = {}; ks.forEach(k => { pp[k] = c.pp[k]; });
       }
-      ids.add(c.id); own.push({id:c.id,cid:c.cid,w:[...c.w],col:c.col,sp:c.sp,st:c.st,up,...(pp?{pp}:{})});
+      let wt;
+      if (c.wt && typeof c.wt === 'object' && !Array.isArray(c.wt)) {
+        const lim = {rt: [0, 3], rb: [0, 2], ri: [15, 22], rc: [0, 5], tt: [0, 6], tb: [0, 2]};
+        const okw = Object.keys(lim).every(k => Number.isInteger(c.wt[k]) && c.wt[k] >= lim[k][0] && c.wt[k] <= lim[k][1]);
+        if (okw) { wt = {}; Object.keys(lim).forEach(k => { wt[k] = c.wt[k]; }); }
+      }
+      ids.add(c.id); own.push({id:c.id,cid:c.cid,w:[...c.w],col:c.col,sp:c.sp,st:c.st,up,...(pp?{pp}:{}),...(wt?{wt}:{})});
     }
     for (const s of d.stock) {
       if (!s || !Number.isInteger(s.cid) || s.cid < 0 || s.cid >= CAR_COUNT ||
