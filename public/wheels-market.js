@@ -1,4 +1,6 @@
-/* Garage Empire wheels and tyres market v1 (Nov 29, 2026)
+/* Garage Empire wheels and tyres market v2 (Nov 29, 2026)
+   v2: real brand names per type and tier (text only, no logos). Brands are cosmetic: stats and prices
+   come from the type and tier, not the brand. Brand picks are saved on the car as o.wt.rbd / o.wt.tbd.
    Market tab > "Wheels and tyres". Rims: steel, alloy, forged, multi-piece, 15 to 22 inch, 3 brand tiers, 6 finishes.
    Tyres: all-season, summer, performance, semi-slick, winter, off-road, drag, 3 brand tiers.
    Tyre condition is the car's existing tyre wear (o.w[1]); each tyre type wears at its own rate per race.
@@ -10,7 +12,7 @@
   'use strict';
   var W = window;
   var WH = (W.WH = W.WH || {});
-  WH.pick = { rt: 1, rb: 1, ri: 0, rc: 0, tb: 1, car: 0 };
+  WH.pick = { rt: 1, rb: 1, ri: 0, rc: 0, tb: 1, car: 0, rbd: 0, tbd: 0 };
 
   function isAr() { try { return S.lang === 'ar'; } catch (e) { return false; } }
   function T(en, ar) { return isAr() ? ar : en; }
@@ -49,7 +51,25 @@
   var TTIER = [
     { en: 'Budget', ar: 'اقتصادي', m: .7, g: .95, w: 1.2 }, { en: 'Standard', ar: 'عادي', m: 1, g: 1, w: 1 }, { en: 'Premium', ar: 'ممتاز', m: 1.6, g: 1.04, w: .85 }
   ];
-  var TTIER_EX = ['generic and local brands', 'mainstream brands', 'top brands'];
+  // Real brand names per type and tier (text only, no logos). Cosmetic: same type + tier = same stats and price.
+  var RBRANDS = [
+    [['Local made', 'Dorman'], ['RTX', 'Dorman'], ['Pro Comp', 'Vision']],
+    [['Replika', 'MSW', 'Japan Racing'], ['Enkei', 'Konig', 'Motegi Racing'], ['OZ Racing', 'Ronal', 'BBS (cast)']],
+    [['Aodhan', 'ESR'], ['RAYS Volk Racing', 'WedsSport', 'Enkei Racing'], ['BBS', 'HRE', 'Vossen']],
+    [['ESR', 'Aodhan'], ['Work', 'SSR', 'Weds'], ['BBS', 'HRE', 'Rotiform']]
+  ];
+  var TBRANDS = [
+    [['Linglong', 'Sailun', 'Nexen'], ['Hankook', 'Kumho', 'General'], ['Michelin', 'Bridgestone', 'Continental']],
+    [['Sailun', 'Westlake', 'Nexen'], ['Hankook', 'Yokohama', 'Kumho'], ['Michelin', 'Goodyear', 'Bridgestone']],
+    [['Federal', 'Nexen', 'Kumho'], ['Hankook', 'Toyo', 'Falken'], ['Michelin Pilot Sport', 'Pirelli P Zero', 'Bridgestone Potenza']],
+    [['Nankang', 'Federal'], ['Toyo', 'Yokohama Advan', 'Maxxis'], ['Michelin Pilot Sport Cup', 'Pirelli P Zero Trofeo', 'Bridgestone Potenza Race']],
+    [['Sailun', 'Nexen Winguard'], ['Hankook', 'Nokian', 'Kumho'], ['Michelin X-Ice', 'Bridgestone Blizzak', 'Continental']],
+    [['Atturo', 'Ironman'], ['Falken Wildpeak', 'Toyo Open Country', 'Maxxis'], ['BFGoodrich', 'Goodyear Wrangler', 'Mickey Thompson']],
+    [['Nankang', 'Federal'], ['Nitto', 'Toyo'], ['Mickey Thompson', 'Hoosier']]
+  ];
+  function pickB(list, i) { return list[i % list.length]; }
+  function rimBrand(rt, rb, rbd) { return pickB(RBRANDS[rt][rb], (rbd || 0)); }
+  function tyreBrand(tt, tb, tbd) { return pickB(TBRANDS[tt][tb], (tbd || 0)); }
 
   /* ---------- stock setup per car ---------- */
   function val(cid) { try { return CARS[cid][5]; } catch (e) { return 20000; } }
@@ -59,7 +79,7 @@
   }
   function stockCfg(cid) {
     var v = val(cid);
-    return { rt: v < 9000 ? 0 : 1, rb: 1, ri: stockIn(cid), rc: 0, tt: v < 60000 ? 0 : 1, tb: 1 };
+    return { rt: v < 9000 ? 0 : 1, rb: 1, ri: stockIn(cid), rc: 0, tt: v < 60000 ? 0 : 1, tb: 1, rbd: 0, tbd: 0 };
   }
   function range(cid) { var s = stockIn(cid); return [Math.max(15, s - 1), Math.min(22, s + 2)]; }
   function okCfg(w) {
@@ -70,6 +90,8 @@
     if (!okCfg(o.wt)) o.wt = stockCfg(o.cid);
     var r = range(o.cid);
     o.wt.ri = clamp(o.wt.ri, r[0], r[1]);
+    if (!Number.isInteger(o.wt.rbd) || o.wt.rbd < 0 || o.wt.rbd > 9) o.wt.rbd = 0;
+    if (!Number.isInteger(o.wt.tbd) || o.wt.tbd < 0 || o.wt.tbd > 9) o.wt.tbd = 0;
     return o.wt;
   }
   // tyre size label: keeps the overall diameter near stock
@@ -162,8 +184,8 @@
       S.own.map(function (x) { return '<button class="' + (x.id === o.id ? 'on' : '') + '" onclick="WH.car(' + x.id + ')">' + esc(CARS[x.cid][0]) + '</button>'; }).join('') + '</div>';
     var d = ET0(o) * (etMul(o.cid, w) - 1), kg = (setKg(w) - setKg(stockCfg(o.cid)));
     h += '<h2 dir="ltr">' + esc(CARS[o.cid][0]) + '</h2>' +
-      '<div class="whRow"><span class="whIc">' + rimIcon(w.rt, FIN[w.rc].c) + '</span><span dir="ltr"><b>' + esc(RIMS[w.rt].en) + '</b> · ' + esc(RTIER[w.rb].en) + ' · ' + w.ri + '" · ' + rimKg(w).toFixed(1) + ' kg</span></div>' +
-      '<div class="whRow"><span class="whIc">' + tyreIcon(TYRES[w.tt].tr) + '</span><span dir="ltr"><b>' + esc(TYRES[w.tt].en) + '</b> · ' + esc(TTIER[w.tb].en) + ' · ' + sizeLabel(o.cid, w.ri) + '</span></div>' +
+      '<div class="whRow"><span class="whIc">' + rimIcon(w.rt, FIN[w.rc].c) + '</span><span dir="ltr"><b>' + esc(rimBrand(w.rt, w.rb, w.rbd)) + '</b> ' + esc(RIMS[w.rt].en) + ' · ' + esc(RTIER[w.rb].en) + ' · ' + w.ri + '" · ' + rimKg(w).toFixed(1) + ' kg</span></div>' +
+      '<div class="whRow"><span class="whIc">' + tyreIcon(TYRES[w.tt].tr) + '</span><span dir="ltr"><b>' + esc(tyreBrand(w.tt, w.tb, w.tbd)) + '</b> ' + esc(TYRES[w.tt].en) + ' · ' + esc(TTIER[w.tb].en) + ' · ' + sizeLabel(o.cid, w.ri) + '</span></div>' +
       '<div class="mut">' + esc(T('Tyre condition', 'حالة الكاوتش')) + ': <span class="whBar"><i style="width:' + cond + '%;background:' + (cond < 15 ? '#ff5470' : cond < 40 ? '#ffb454' : '#3ddc84') + '"></i></span>' + cond + '% · ' + esc(T('Wear per race', 'التهلك في السباق')) + ': ' + N('x' + wearMul(w).toFixed(2)) + '</div>' +
       '<div class="mut">' + esc(T('Grip', 'التماسك')) + ': ' + N('x' + gripOf(w).toFixed(2)) + '</div>' +
       '<div class="mut">' + esc(T('Wheel + tyre weight vs factory', 'وزن الجنط والكاوتش مقارنة بالأصلي')) + ': ' + N((kg >= 0 ? '+' : '−') + Math.abs(kg).toFixed(1) + ' kg') + '</div>' +
@@ -173,34 +195,49 @@
       FIN.map(function (f, i) { return '<span role="button" class="whSw ' + (i === w.rc ? 'on' : '') + '" style="background:' + f.c + '" title="' + esc(f[isAr() ? 'ar' : 'en']) + '" onclick="WH.paint(' + o.id + ',' + i + ')"></span>'; }).join('') + '</div>';
     h += '<div class="pmSys">' + esc(T('Rims', 'جنوط')) + '</div>' +
       '<div class="whRow"><span>' + esc(T('Size (fits this car)', 'المقاس (اللي بيركب العربية دي)')) + ':</span>' + (function () { var b = ''; for (var i = r[0]; i <= r[1]; i++) b += '<button class="' + (i === P.ri ? 'on' : '') + '" onclick="WH.set(\'ri\',' + i + ')">' + i + '"</button>'; return b; })() + '</div>' +
-      '<div class="whRow"><span>' + esc(T('Tier', 'الفئة')) + ':</span>' + RTIER.map(function (t, i) { return '<button class="' + (i === P.rb ? 'on' : '') + '" onclick="WH.set(\'rb\',' + i + ')">' + esc(t[isAr() ? 'ar' : 'en']) + '</button>'; }).join('') + '</div>';
+      '<div class="whRow"><span>' + esc(T('Tier', 'الفئة')) + ':</span>' + RTIER.map(function (t, i) { return '<button class="' + (i === P.rb ? 'on' : '') + '" onclick="WH.set(\'rb\',' + i + ')">' + esc(t[isAr() ? 'ar' : 'en']) + '</button>'; }).join('') + '</div>' +
+      '<div class="whRow"><span>' + esc(T('Brand', 'الماركة')) + ':</span>' + RBRANDS[w.rt][P.rb].map(function (b, i) { return '<button class="' + (i === P.rbd ? 'on' : '') + '" onclick="WH.set(\'rbd\',' + i + ')">' + esc(b) + '</button>'; }).join('') + '</div>';
     var chg = P.ri !== w.ri, tyAdd = chg ? tyrePrice(o.cid, w.tt, w.tb, P.ri) : 0;
     RIMS.forEach(function (rm, i) {
       var pr = rimPrice(o.cid, i, P.rb, P.ri), cfg = { rt: i, rb: P.rb, ri: P.ri, rc: w.rc, tt: w.tt, tb: w.tb };
       var same = (w.rt === i && w.rb === P.rb && w.ri === P.ri);
-      h += '<div class="pmPart"><div class="whIc">' + rimIcon(i, FIN[w.rc].c) + '</div><div class="pmMain"><div class="pmName">' + esc(rm[isAr() ? 'ar' : 'en']) + '</div>' +
+      var rebrand = same && rimBrand(i, P.rb, w.rbd) !== rimBrand(i, P.rb, P.rbd);
+      h += '<div class="pmPart"><div class="whIc">' + rimIcon(i, FIN[w.rc].c) + '</div><div class="pmMain"><div class="pmName">' + esc(rimBrand(i, P.rb, P.rbd)) + ' ' + esc(rm[isAr() ? 'ar' : 'en']) + '</div>' +
         '<div class="mut" style="font-size:11px">' + esc(rm.note[isAr() ? 1 : 0]) + '</div>' +
         '<div class="mut" style="font-size:11px">' + N(P.ri + '"') + ' · ' + N((4 * (RIMS[i].wt * RTIER[P.rb].w * Math.pow(P.ri / 17, 1.7))).toFixed(1) + ' kg') + ' ' + esc(T('per set', 'للطقم')) + ' · ' + esc(T('400 m', '400 متر')) + ' ' + N(fmtT(etDelta(o, cfg))) + '</div>' +
         (chg ? '<div class="mut" style="font-size:11px">' + esc(T('New size needs matching tyres: ', 'المقاس الجديد محتاج كاوتش مناسب: ')) + sizeLabel(o.cid, P.ri) + ' +' + money(tyAdd) + '</div>' : '') + '</div>' +
-        '<div class="pmBtns"><button class="pri" ' + (same ? 'disabled' : '') + ' onclick="WH.buyRim(' + o.id + ',' + i + ')">' + esc(same ? T('Fitted', 'راكبة') : T('Fit', 'ركّب')) + ' ' + money(pr + tyAdd) + '</button></div></div>';
+        '<div class="pmBtns">' + (same && !rebrand
+          ? '<button class="pri" disabled>' + esc(T('Fitted', 'راكبة')) + '</button>'
+          : rebrand
+            ? '<button onclick="WH.brand(' + o.id + ',0,' + i + ')">' + esc(T('Switch brand (free)', 'بدّل الماركة (مجانًا)')) + '</button>'
+            : '<button class="pri" onclick="WH.buyRim(' + o.id + ',' + i + ')">' + esc(T('Fit', 'ركّب')) + ' ' + money(pr + tyAdd) + '</button>') + '</div></div>';
     });
     h += '<div class="pmSys">' + esc(T('Tyres', 'كاوتشات')) + ' · ' + sizeLabel(o.cid, w.ri) + '</div>' +
       '<div class="whRow"><span>' + esc(T('Tier', 'الفئة')) + ':</span>' + TTIER.map(function (t, i) { return '<button class="' + (i === P.tb ? 'on' : '') + '" onclick="WH.set(\'tb\',' + i + ')">' + esc(t[isAr() ? 'ar' : 'en']) + '</button>'; }).join('') + '</div>' +
-      '<div class="mut" style="font-size:11px">' + esc(T('Tier examples: ', 'أمثلة الفئات: ')) + esc(TTIER_EX.join(' / ')) + '. ' + esc(T('Fitting tyres replaces the ones on the car.', 'تركيب كاوتش جديد بيستبدل اللي على العربية.')) + '</div>';
+      '<div class="whRow"><span>' + esc(T('Brand', 'الماركة')) + ':</span>' + TBRANDS[w.tt][P.tb].map(function (b, i) { return '<button class="' + (i === P.tbd ? 'on' : '') + '" onclick="WH.set(\'tbd\',' + i + ')">' + esc(b) + '</button>'; }).join('') + '</div>' +
+      '<div class="mut" style="font-size:11px">' + esc(T('Brands are real; stats depend on the tier, not the brand. Fitting tyres replaces the ones on the car.', 'الماركات حقيقية؛ الأداء بيعتمد على الفئة مش الماركة. تركيب كاوتش جديد بيستبدل اللي على العربية.')) + '</div>';
     TYRES.forEach(function (ty, i) {
       var pr = tyrePrice(o.cid, i, P.tb, w.ri), up = Math.round(pr * .45), cfg = { rt: w.rt, rb: w.rb, ri: w.ri, rc: w.rc, tt: i, tb: P.tb };
       var gr = ty.grip * TTIER[P.tb].g, wr = ty.wear * TTIER[P.tb].w;
-      h += '<div class="pmPart"><div class="whIc">' + tyreIcon(ty.tr) + '</div><div class="pmMain"><div class="pmName">' + esc(ty[isAr() ? 'ar' : 'en']) + '</div>' +
+      var rebrandT = (w.tt === i && w.tb === P.tb) && tyreBrand(i, P.tb, w.tbd) !== tyreBrand(i, P.tb, P.tbd);
+      h += '<div class="pmPart"><div class="whIc">' + tyreIcon(ty.tr) + '</div><div class="pmMain"><div class="pmName">' + esc(tyreBrand(i, P.tb, P.tbd)) + ' ' + esc(ty[isAr() ? 'ar' : 'en']) + '</div>' +
         '<div class="mut" style="font-size:11px">' + esc(ty.note[isAr() ? 1 : 0]) + '</div>' +
         '<div class="mut" style="font-size:11px">' + esc(T('Grip', 'تماسك')) + ' ' + N('x' + gr.toFixed(2)) + ' · ' + esc(T('Wear', 'تهلك')) + ' ' + N('x' + wr.toFixed(2)) + ' · ' + N((4 * ty.wt * Math.pow(w.ri / 16, 1.2)).toFixed(0) + ' kg') + ' ' + esc(T('per set', 'للطقم')) + ' · ' + esc(T('400 m', '400 متر')) + ' ' + N(fmtT(etDelta(o, cfg))) + '</div></div>' +
-        '<div class="pmBtns"><button class="pri" onclick="WH.buyTyre(' + o.id + ',' + i + ',0)">' + esc(T('New', 'جديدة')) + ' ' + money(pr) + '</button>' +
+        '<div class="pmBtns">' + (rebrandT ? '<button onclick="WH.brand(' + o.id + ',1,' + i + ')">' + esc(T('Switch brand (free)', 'بدّل الماركة (مجانًا)')) + '</button>' : '') + '<button class="pri" onclick="WH.buyTyre(' + o.id + ',' + i + ',0)">' + esc(T('New', 'جديدة')) + ' ' + money(pr) + '</button>' +
         '<button onclick="WH.buyTyre(' + o.id + ',' + i + ',1)">' + esc(T('Used 55%', 'مستعملة 55%')) + ' ' + money(up) + '</button></div></div>';
     });
     return h + '</div>';
   }
   function busy() { try { return typeof racing !== 'undefined' && racing; } catch (e) { return false; } }
   WH.car = function (id) { WH.pick.car = id; WH.pick.ri = 0; render(); };
-  WH.set = function (k, v) { WH.pick[k] = v; render(); };
+  WH.set = function (k, v) { WH.pick[k] = v; if (k === 'rb') WH.pick.rbd = 0; if (k === 'tb') WH.pick.tbd = 0; render(); };
+  WH.brand = function (id, kind, idx) {
+    var o = S.own.filter(function (x) { return x.id === id; })[0]; if (!o) return;
+    var w = ensure(o), P = WH.pick;
+    if (kind === 0) { if (w.rt !== idx || w.rb !== P.rb) return; w.rbd = P.rbd % RBRANDS[idx][P.rb].length; }
+    else { if (w.tt !== idx || w.tb !== P.tb) return; w.tbd = P.tbd % TBRANDS[idx][P.tb].length; }
+    toast(T('Brand switched', 'الماركة اتبدلت')); try { save(); } catch (e) { } render();
+  };
   WH.paint = function (id, c) {
     var o = S.own.filter(function (x) { return x.id === id; })[0]; if (!o) return;
     ensure(o).rc = c; try { save(); } catch (e) { } render();
@@ -211,9 +248,9 @@
     var w = ensure(o), P = WH.pick, r = range(o.cid), ri = clamp(P.ri || w.ri, r[0], r[1]), rb = P.rb;
     var chg = ri !== w.ri, c = rimPrice(o.cid, rt, rb, ri) + (chg ? tyrePrice(o.cid, w.tt, w.tb, ri) : 0);
     if (S.usd < c) return toast(T('Not enough money', 'الفلوس مش كفاية'));
-    S.usd -= c; w.rt = rt; w.rb = rb; w.ri = ri;
+    S.usd -= c; w.rt = rt; w.rb = rb; w.ri = ri; w.rbd = P.rbd % RBRANDS[rt][rb].length;
     if (chg) o.w[1] = 100; // matching new tyres are fitted with the new size
-    toast(T('Rims fitted: ', 'الجنوط اتركبت: ') + RIMS[rt].en + ' ' + ri + '"');
+    toast(T('Rims fitted: ', 'الجنوط اتركبت: ') + rimBrand(rt, rb, w.rbd) + ' ' + RIMS[rt].en + ' ' + ri + '"');
     try { save(); } catch (e) { } render();
   };
   WH.buyTyre = function (id, tt, used) {
@@ -221,8 +258,8 @@
     if (busy()) return toast(T('Finish the race first', 'استنى السباق يخلص'));
     var w = ensure(o), tb = WH.pick.tb, c = Math.round(tyrePrice(o.cid, tt, tb, w.ri) * (used ? .45 : 1));
     if (S.usd < c) return toast(T('Not enough money', 'الفلوس مش كفاية'));
-    S.usd -= c; w.tt = tt; w.tb = tb; o.w[1] = used ? 55 : 100;
-    toast(T('Tyres fitted: ', 'الكاوتش اتركب: ') + TYRES[tt].en);
+    S.usd -= c; w.tt = tt; w.tb = tb; w.tbd = WH.pick.tbd % TBRANDS[tt][tb].length; o.w[1] = used ? 55 : 100;
+    toast(T('Tyres fitted: ', 'الكاوتش اتركب: ') + tyreBrand(tt, tb, w.tbd) + ' ' + TYRES[tt].en);
     try { save(); } catch (e) { } render();
   };
 
