@@ -24,7 +24,14 @@
           ![0, 1].includes(c.sp) || !Number.isInteger(c.st) || c.st < 0 || c.st > 3) return null;
       const up = upg(c.up);
       if (!up) return null;
-      ids.add(c.id); own.push({id:c.id,cid:c.cid,w:[...c.w],col:c.col,sp:c.sp,st:c.st,up});
+      let pp;
+      if (c.pp !== undefined) {
+        if (!c.pp || typeof c.pp !== 'object' || Array.isArray(c.pp)) return null;
+        const ks = Object.keys(c.pp);
+        if (ks.length > 40 || !ks.every(k => /^[a-z0-9]{2,12}$/.test(k) && Number.isInteger(c.pp[k]) && c.pp[k] >= 0 && c.pp[k] <= 100)) return null;
+        pp = {}; ks.forEach(k => { pp[k] = c.pp[k]; });
+      }
+      ids.add(c.id); own.push({id:c.id,cid:c.cid,w:[...c.w],col:c.col,sp:c.sp,st:c.st,up,...(pp?{pp}:{})});
     }
     for (const s of d.stock) {
       if (!s || !Number.isInteger(s.cid) || s.cid < 0 || s.cid >= CAR_COUNT ||
