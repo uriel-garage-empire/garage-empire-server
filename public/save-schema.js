@@ -39,7 +39,8 @@
         team.push(m);
       }
     }
-    return {usd:d.usd,own,stock,started:d.started===undefined?true:d.started===true,wins:d.wins,team,
+    const xp = Number.isFinite(d.xp) && d.xp >= 0 && d.xp <= 1e7 ? Math.floor(d.xp) : undefined;
+    return {usd:d.usd,own,stock,...(xp === undefined ? {} : {xp}),started:d.started===undefined?true:d.started===true,wins:d.wins,team,
       sel:ids.has(d.sel)?d.sel:(own[0]?.id || 0),
       cur:['USD','EGP'].includes(d.cur)?d.cur:'USD',
       lang:['ar','en'].includes(d.lang)?d.lang:'ar',
