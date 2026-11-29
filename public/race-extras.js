@@ -1,4 +1,6 @@
-/* Garage Empire race extras v3 (Nov 28, 2026)
+/* Garage Empire race extras v4 (Nov 29, 2026)
+   0) XP, levels and ranks. Official races need the Professional Driver rank (level 5). XP is earned in races
+      (street and high stakes pay more XP) and is saved with the player's save (S.xp).
    1) Named rivals: each scouted rival gets a plain name and a win/loss record against you. Names are cosmetic only.
    2) Race types: official (normal prize, no risk), street (2x prize, police can bust the race) and high stakes
       (3.5x prize, higher police risk). A bust means no prize, no win and a fine. The car still takes normal wear.
@@ -46,6 +48,38 @@
     return T('Your record vs ' + p[0], 'سجلك قدام ' + p[1]) + ': ' + v[0] + '-' + v[1];
   }
 
+
+  /* ---------- XP, level, rank ---------- */
+  var PRO_LEVEL = 5;
+  var RANKS = [
+    { lv: 1, en: 'Rookie', ar: 'مبتدئ' },
+    { lv: 3, en: 'Amateur', ar: 'هاوي' },
+    { lv: 5, en: 'Professional Driver', ar: 'سائق محترف' },
+    { lv: 8, en: 'Elite Driver', ar: 'سائق نخبة' },
+    { lv: 12, en: 'Legend', ar: 'أسطورة' }
+  ];
+  function xpNeed(lv) { return 50 * (lv - 1) * lv; } // total XP to reach a level: L2 100, L3 300, L4 600, L5 1000
+  function curXp() { try { return Math.max(0, Math.floor(S.xp || 0)); } catch (e) { return 0; } }
+  function lvOf(xp) { var l = 1; while (xp >= xpNeed(l + 1)) l++; return l; }
+  function rankOf(lv) { var r = RANKS[0]; for (var i = 0; i < RANKS.length; i++) if (lv >= RANKS[i].lv) r = RANKS[i]; return r; }
+  function isPro() { return lvOf(curXp()) >= PRO_LEVEL; }
+  function xpGain(kind, tp) {
+    var base = kind === 'win' ? 80 : kind === 'loss' ? 25 : 10;
+    var m = kind === 'bust' ? 1 : (tp.mult > 1 ? (tp.mult >= 3 ? 2 : 1.5) : 1);
+    return Math.round(base * m);
+  }
+  function rankHtml() {
+    var xp = curXp(), lv = lvOf(xp), r = rankOf(lv), a = xpNeed(lv), b = xpNeed(lv + 1);
+    var pct = Math.max(0, Math.min(100, Math.round((xp - a) * 100 / (b - a))));
+    var h = '<div class="rxRank" id="rxRank"><div class="rxRankTop"><b>🏅 ' + esc(isAr() ? r.ar : r.en) + '</b><span>' +
+      esc(T('Level ', 'ليفل ') + lv) + ' · XP ' + xp + '</span></div>' +
+      '<div class="rxBar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="mut" style="font-size:11px">' + esc(T((b - xp) + ' XP to level ' + (lv + 1), 'فاضل ' + (b - xp) + ' XP للليفل ' + (lv + 1))) + '</div>';
+    if (!isPro()) h += '<div class="rxLockNote">🔒 ' + esc(T('Official races need the Professional Driver rank (level ' + PRO_LEVEL + '). Earn XP in street and high stakes races.', 'السباق الرسمي محتاج رتبة سائق محترف (ليفل ' + PRO_LEVEL + '). اكسب خبرة من سباقات الشارع والرهان العالي.')) + '</div>';
+    return h + '</div>';
+  }
+  function toastMsg(m) { try { toast(m); } catch (e) { } }
+
   /* ---------- race types ---------- */
   var TYPES = {
     official: { mult: 1, risk: 0, fine: 0, en: 'Official', ar: 'رسمي', descEn: 'Normal prize, no risk', descAr: 'جايزة عادية، من غير مخاطرة' },
@@ -56,10 +90,13 @@
   function curType() {
     var k = null;
     try { k = localStorage.getItem(TYPE_KEY); } catch (e) { }
-    return TYPES[k] ? k : 'official';
+    if (!TYPES[k]) k = 'official';
+    if (k === 'official' && !isPro()) k = 'street';
+    return k;
   }
   RX.setType = function (k) {
     if (!TYPES[k] || isRacing()) return;
+    if (k === 'official' && !isPro()) { toastMsg(T('Official races unlock at the Professional Driver rank (level ' + PRO_LEVEL + ')', 'السباق الرسمي بيتفتح عند رتبة سائق محترف (ليفل ' + PRO_LEVEL + ')')); return; }
     try { localStorage.setItem(TYPE_KEY, k); } catch (e) { }
     try { render(); } catch (e) { }
   };
@@ -73,10 +110,10 @@
   }
   function typeRowHtml() {
     var k0 = curType(), racing = isRacing();
-    var h = '<div class="rxTypes">' + TYPE_ORDER.map(function (k) {
-      var tp = TYPES[k], on = k === k0;
-      return '<button type="button" class="rxType' + (on ? ' on' : '') + '" data-t="' + k + '"' + (racing ? ' disabled' : '') + '>' +
-        '<b>' + esc(isAr() ? tp.ar : tp.en) + '</b><span>' + esc(isAr() ? tp.descAr : tp.descEn) + '</span></button>';
+    var h = rankHtml() + '<div class="rxTypes">' + TYPE_ORDER.map(function (k) {
+      var tp = TYPES[k], on = k === k0, lock = k === 'official' && !isPro();
+      return '<button type="button" class="rxType' + (on ? ' on' : '') + (lock ? ' locked' : '') + '" data-t="' + k + '"' + (racing ? ' disabled' : '') + '>' +
+        '<b>' + (lock ? '🔒 ' : '') + esc(isAr() ? tp.ar : tp.en) + '</b><span>' + esc(lock ? T('Pro Driver, level ' + PRO_LEVEL, 'سائق محترف، ليفل ' + PRO_LEVEL) : (isAr() ? tp.descAr : tp.descEn)) + '</span></button>';
     }).join('') + '</div>';
     var tp0 = TYPES[k0], pr = 0;
     try { if (R) pr = Math.round(prizeOf() * tp0.mult); } catch (e) { }
@@ -109,7 +146,10 @@
       '.rxTypes{display:flex;gap:6px;margin:8px 0 2px}' +
       '.rxType{flex:1;background:#151a2e;color:#e8ecff;border:1px solid #2a3050;border-radius:10px;padding:7px 4px;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:2px;align-items:center}' +
       '.rxType span{font-size:10px;color:#9aa3c7}.rxType.on{border-color:#19e3ff;background:#19e3ff1a;box-shadow:0 0 0 1px #19e3ff55}' +
-      '.rxType[disabled]{opacity:.4}' +
+      '.rxType[disabled]{opacity:.4}.rxType.locked{opacity:.55;border-style:dashed}' +
+      '.rxRank{margin:8px 0;padding:8px 10px;border-radius:10px;background:#ffffff0d;border:1px solid #2a3050}.rxRankTop{display:flex;justify-content:space-between;gap:8px}' +
+      '.rxBar{height:6px;border-radius:4px;background:#2a3050;margin:5px 0;overflow:hidden}.rxBar i{display:block;height:100%;background:#19e3ff}' +
+      '.rxLockNote{margin-top:4px;font-size:12px;color:#ffcf6b}.rxLvUp{margin-top:6px;padding:8px 10px;border-radius:8px;background:#19e3ff1a;border:1px solid #19e3ff;color:#7df0ff}' +
       '.rxSiren{margin:8px 0;padding:8px 10px;border-radius:8px;background:#ff2d5522;border:1px solid #ff2d55;color:#ff8fa5;font-weight:700;animation:rxFlash 1s infinite}' +
       '@keyframes rxFlash{50%{opacity:.55}}' +
       '.rxBust{margin-top:6px;padding:8px 10px;border-radius:8px;background:#ff2d5522;border:1px solid #ff2d55;color:#ff8fa5}';
@@ -144,6 +184,10 @@
     if (typeof race === 'function' && !race.__rx) {
       var orace = race;
       var nrace = function () {
+        try {
+          var rk = null; try { rk = localStorage.getItem(TYPE_KEY); } catch (e) { }
+          if (rk === 'official' && !isPro()) { try { localStorage.setItem(TYPE_KEY, 'street'); } catch (e) { } try { render(); } catch (e) { } toastMsg(T('Official races need the Professional Driver rank', 'السباق الرسمي محتاج رتبة سائق محترف')); return; }
+        } catch (e) { }
         rollPolice();
         var out = orace.apply(this, arguments);
         try { if (!isRacing()) RX.police = null; } catch (e) { }
@@ -172,6 +216,18 @@
         try {
           if (!was && resolved) {
             var pT = pTotal, ok = pT !== null && pT > 0;
+            var xpMsg = '';
+            if (pT !== -1) {
+              var lvB = lvOf(curXp()), rkB = rankOf(lvB), kind = (RX.police === true) ? 'bust' : (pT !== null && pT > 0 && pT < rTotal ? 'win' : 'loss');
+              var gx = xpGain(kind, tp);
+              S.xp = curXp() + gx;
+              var lvA = lvOf(S.xp), rkA = rankOf(lvA);
+              xpMsg = '+' + gx + ' XP';
+              if (lvA > lvB) xpMsg += ' · ' + T('Level up! Level ' + lvA, 'ليفل جديد! ليفل ' + lvA);
+              if (rkA !== rkB) xpMsg += ' · ' + T('New rank: ' + rkA.en, 'رتبة جديدة: ' + rkA.ar);
+              if (lvB < PRO_LEVEL && lvA >= PRO_LEVEL) xpMsg += ' · ' + T('Official races unlocked', 'السباق الرسمي اتفتح');
+              try { save(); } catch (e) { }
+            }
             var busted = RX.police === true && pT !== -1;
             RX.police = null;
             if (busted) {
@@ -210,6 +266,12 @@
                 if (el) el.insertAdjacentHTML('beforeend', '<div class="rxVs"><span class="mut">' + esc(T('Your record vs ' + p[0], 'سجلك قدام ' + p[1]) + ': ' + v[0] + '-' + v[1]) + '</span></div>');
               }
             }
+            if (xpMsg) {
+              var xo = document.getElementById('res');
+              if (xo) xo.insertAdjacentHTML('beforeend', '<div class="rxLvUp">⭐ ' + esc(xpMsg) + '</div>');
+              var rc = document.getElementById('rxRank');
+              if (rc) rc.outerHTML = rankHtml();
+            }
           }
         } catch (e) { try { console.warn('rx', e); } catch (e2) { } }
         return out;
@@ -227,7 +289,12 @@
     }
     if (typeof applyState === 'function' && applyState.__rs && !applyState.__rx) {
       var oapply = applyState;
-      var napply = function () { RX.police = null; persona = null; return oapply.apply(this, arguments); };
+      var napply = function (d) {
+        RX.police = null; persona = null;
+        var out = oapply.apply(this, arguments);
+        try { S.xp = (d && Number.isFinite(d.xp)) ? Math.max(0, Math.floor(d.xp)) : Math.max(0, (d && d.wins || 0) * 100); } catch (e) { }
+        return out;
+      };
       napply.__rs = 1; napply.__rx = 1; applyState = napply;
     }
   }
