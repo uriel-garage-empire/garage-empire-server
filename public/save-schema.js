@@ -35,7 +35,8 @@
       if (c.wt && typeof c.wt === 'object' && !Array.isArray(c.wt)) {
         const lim = {rt: [0, 3], rb: [0, 2], ri: [15, 22], rc: [0, 5], tt: [0, 6], tb: [0, 2]};
         const okw = Object.keys(lim).every(k => Number.isInteger(c.wt[k]) && c.wt[k] >= lim[k][0] && c.wt[k] <= lim[k][1]);
-        if (okw) { wt = {}; Object.keys(lim).forEach(k => { wt[k] = c.wt[k]; }); }
+        if (okw) { wt = {}; Object.keys(lim).forEach(k => { wt[k] = c.wt[k]; });
+          ['rbd', 'tbd'].forEach(k => { if (Number.isInteger(c.wt[k]) && c.wt[k] >= 0 && c.wt[k] <= 9) wt[k] = c.wt[k]; }); }
       }
       ids.add(c.id); own.push({id:c.id,cid:c.cid,w:[...c.w],col:c.col,sp:c.sp,st:c.st,up,...(pp?{pp}:{}),...(wt?{wt}:{})});
     }
