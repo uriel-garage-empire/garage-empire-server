@@ -163,11 +163,24 @@
     return clamp(1 - pen, .35, 1);
   }
   function pName(p) { return isAr() ? p.ar : p.en; }
+  // Approximate global average prices (USD, new part only, no labor) for a mainstream 4-cylinder car, from public
+  // repair-cost and parts-catalog ranges (RepairPal, AutoZone, CarParts.com, Sachs, ECS Tuning, Recurrent, BloombergNEF).
+  // They are scaled by car class (value) and by cylinder count for parts sold as a set. Game estimates, not quotes.
+  var BASE = { block: 1200, crank: 450, rods: 300, pist: 350, ring: 90, head: 1100, gask: 120, cams: 350, valv: 250, timg: 250, oilp: 200, wpmp: 170, rad: 450, fpmp: 450, inj: 400, intk: 500, air: 35, exh: 700, turb: 1500, batt: 180, strt: 400, alt: 500, plug: 60, ecu: 1000, clth: 700, gbx: 2500 };
+  var BASE_EV = { batt: 14000, b12: 180, chrg: 2000, mot: 3500, invt: 1500, red: 1500, cpmp: 250, ecu: 1000 };
+  var PER_CYL = { rods: 1, pist: 1, ring: 1, valv: 1, inj: 1, plug: 1 };
   function price(o, p) {
-    var v = CARS[o.cid][5];
-    var c = Math.max(p.mn, v * p.fr);
-    try { if (has('mechanic')) c *= .75; } catch (e) { }
-    return Math.round(c);
+    var e = engOf(o.cid), v = CARS[o.cid][5], c;
+    if (e && e.lay === 'EV') c = BASE_EV[p.k] || 300;
+    else {
+      c = BASE[p.k] || 300;
+      if (p.k === 'timg' && e.tm === 'chain') c = 450;
+      if (PER_CYL[p.k]) c *= e.cyl / 4;
+      if (p.k === 'turb' && e.asp === 'TT') c *= 1.6;
+      c *= clamp(Math.pow(v / 20000, .45), .55, 5);
+    }
+    try { if (has('mechanic')) c *= .75; } catch (x) { }
+    return c >= 500 ? Math.round(c / 10) * 10 : Math.max(1, Math.round(c / 5) * 5);
   }
   function status(c) {
     if (c <= 0) return ['bad', T('BROKEN', 'باظت')];
@@ -333,6 +346,6 @@
     }
     try { render(); } catch (e) { }
   }
-  PM.partsFor = partsFor; PM.ensure = ensure; PM.blockers = blockers; PM.factor = factor; PM.wearAfter = wearAfter; PM.engOf = engOf;
+  PM.partsFor = partsFor; PM.ensure = ensure; PM.blockers = blockers; PM.factor = factor; PM.wearAfter = wearAfter; PM.engOf = engOf; PM.price = price;
   hook();
 })();
